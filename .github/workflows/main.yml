@@ -60,6 +60,12 @@ jobs:
           mkdir -p apk_src/app/src/main/java/com/ludocard7/app
           cp index.html style.css game.js apk_src/app/src/main/assets/
 
+          cat <<'EOF' > apk_src/gradle.properties
+          org.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
           cat <<'EOF' > apk_src/settings.gradle
           rootProject.name = 'LudoCard7'
           include ':app'
@@ -93,6 +99,7 @@ jobs:
           android {
             namespace 'com.ludocard7.app'
             compileSdk 34
+            buildToolsVersion '34.0.0'
             defaultConfig {
               applicationId 'com.ludocard7.app'
               minSdk 24
@@ -185,7 +192,6 @@ jobs:
 
           sdk_root = Path(os.environ.get("ANDROID_HOME", "/usr/local/lib/android/sdk"))
           project_dir = Path("apk_src").resolve()
-          temp_cleanup_dirs = []
 
           def write_sdk_licenses():
               lic_dir = sdk_root / "licenses"
@@ -201,43 +207,10 @@ jobs:
                   if not p.exists():
                       p.write_text(content, encoding="utf-8")
 
-          def find_sdkmanager():
-              candidates = [
-                  sdk_root / "cmdline-tools" / "latest" / "bin" / "sdkmanager",
-                  sdk_root / "cmdline-tools" / "20.0" / "bin" / "sdkmanager",
-                  sdk_root / "cmdline-tools" / "16.0" / "bin" / "sdkmanager",
-              ]
-              for c in candidates:
-                  if c.exists():
-                      return str(c)
-              for p in sdk_root.glob("cmdline-tools/*/bin/sdkmanager"):
-                  return str(p)
-              return shutil.which("sdkmanager")
-
           def ensure_local_properties():
               lp = project_dir / "local.properties"
               escaped = str(sdk_root).replace("\\", "\\\\").replace(":", "\\:")
               lp.write_text(f"sdk.dir={escaped}\n", encoding="utf-8")
-
-          def accept_licenses_and_install(packages):
-              write_sdk_licenses()
-              mgr = find_sdkmanager()
-              if not mgr:
-                  return False
-              subprocess.run(
-                  f"yes | '{mgr}' --sdk_root='{sdk_root}' --licenses >/dev/null 2>&1 || true",
-                  shell=True,
-                  check=False,
-              )
-              if packages:
-                  pkg_args = " ".join(f"'{p}'" for p in packages)
-                  res = subprocess.run(
-                      f"yes | '{mgr}' --sdk_root='{sdk_root}' {pkg_args}",
-                      shell=True,
-                      check=False,
-                  )
-                  return res.returncode == 0
-              return True
 
           def clean_gradle_locks():
               gradle_home = Path.home() / ".gradle"
@@ -247,76 +220,49 @@ jobs:
                           lock_file.unlink()
                       except OSError:
                           pass
-              stale_tmp = project_dir / ".gradle"
-              if stale_tmp.exists():
-                  temp_cleanup_dirs.append(stale_tmp)
 
-          def run_gradle():
+          def run_gradle(refresh=False):
               env = os.environ.copy()
               env["ANDROID_HOME"] = str(sdk_root)
               env["ANDROID_SDK_ROOT"] = str(sdk_root)
+              cmd = ["gradle", "assembleDebug", "--no-daemon"]
+              if refresh:
+                  cmd.append("--refresh-dependencies")
               proc = subprocess.run(
-                  ["gradle", "assembleDebug", "--no-daemon"],
+                  cmd,
                   cwd=str(project_dir),
                   env=env,
                   text=True,
                   capture_output=True,
               )
-              output = (proc.stdout or "") + "\n" + (proc.stderr or "")
-              return proc.returncode, output
+              return proc.returncode, (proc.stdout or "") + "\n" + (proc.stderr or "")
 
+          write_sdk_licenses()
           ensure_local_properties()
-          accept_licenses_and_install([
-              "platform-tools",
-              "platforms;android-34",
-              "build-tools;34.0.0",
-          ])
 
           max_attempts = 3
           for attempt in range(1, max_attempts + 1):
               print(f"=== Auto-Heal Build Attempt {attempt}/{max_attempts} ===")
-              code, log = run_gradle()
+              code, log = run_gradle(refresh=(attempt > 1))
               if code == 0:
                   print("APK build succeeded.")
                   break
 
-              error_lines = [
-                  line for line in log.splitlines()
-                  if any(k in line for k in ("FAILURE:", "> ", "Caused by:", "license", "Could not", "error:"))
+              lines = log.splitlines()
+              focused = [
+                  ln for ln in lines
+                  if re.search(r"^(FAILURE:|> Task .* FAILED|Caused by:|Execution failed|Could not |A problem occurred)", ln)
               ]
-              print("\n".join(error_lines[-40:] or log.splitlines()[-30:]))
-              healed = False
+              print("\n".join(focused[-30:] or lines[-25:]))
 
               if re.search(r"license|Licenses for package", log, re.I):
-                  print("Healing: writing and accepting Android SDK licenses...")
-                  healed = accept_licenses_and_install([]) or healed
+                  write_sdk_licenses()
+              clean_gradle_locks()
+              ensure_local_properties()
 
-              pkgs = []
-              if re.search(r"platform-tools|Failed to find target|SDK location not found|platforms;android-34", log, re.I):
-                  ensure_local_properties()
-                  pkgs.extend(["platform-tools", "platforms;android-34", "build-tools;34.0.0"])
-              for api in set(re.findall(r"android-(\d+)", log)):
-                  pkgs.append(f"platforms;android-{api}")
-              for bt in set(re.findall(r"build-tools[;:](\d+\.\d+\.\d+)", log)):
-                  pkgs.append(f"build-tools;{bt}")
-              if pkgs:
-                  print(f"Healing: installing SDK packages {sorted(set(pkgs))}...")
-                  accept_licenses_and_install(sorted(set(pkgs)))
-                  healed = True
+              if attempt == max_attempts:
+                  raise RuntimeError("Auto-Heal failed after 3 attempt(s).")
 
-              if re.search(r"lock|daemon|Checksum|corrupted", log, re.I):
-                  print("Healing: cleaning Gradle locks...")
-                  clean_gradle_locks()
-                  healed = True
-
-              if attempt == max_attempts or not healed:
-                  raise RuntimeError(f"Auto-Heal failed after {attempt} attempt(s).")
-          else:
-              raise RuntimeError("Auto-Heal exhausted retries.")
-
-          for d in temp_cleanup_dirs:
-              if d.exists():
-                  shutil.rmtree(d, ignore_errors=True)
           for cache_dir in [
               project_dir / "app" / "build" / "tmp",
               Path("/tmp/cardludo_heal"),

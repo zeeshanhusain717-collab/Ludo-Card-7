@@ -3,93 +3,163 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Ludo Card 7</title>
+  <meta name="theme-color" content="#0b2545" />
+  <title>Ludo Card 7 • 3D</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <div id="appShell" class="app-shell">
-    <!-- Top Bar: Mode + Player P3 (Green) -->
-    <header class="top-bar">
-      <div class="brand-row">
-        <span class="brand-badge">7</span>
-        <span class="brand-title">Ludo Card 7</span>
-        <div class="mode-switch" role="group" aria-label="Player Mode">
+<body class="ludo-3d-body">
+  <!-- Ambient 3D tiled Ludo backdrop matching reference screenshot -->
+  <div class="bg-3d-tiles" aria-hidden="true"></div>
+  <div class="bg-3d-vignette" aria-hidden="true"></div>
+
+  <div id="appShell" class="app-shell shell-3d">
+    <!-- Floating Top Controls (Undo/Reset & Sound/Info) -->
+    <div class="float-hud">
+      <button type="button" id="hudBackBtn" class="hud-circle-btn" title="रीसेट" aria-label="रीसेट">↺</button>
+      <div class="hud-brand-pill">
+        <span class="hud-7">7</span>
+        <span class="hud-name">Ludo Card 7</span>
+        <div class="mode-switch mode-switch-3d" role="group" aria-label="Player Mode">
           <button type="button" class="mode-btn active" data-mode="1">1P AI</button>
           <button type="button" class="mode-btn" data-mode="2">2P</button>
           <button type="button" class="mode-btn" data-mode="3">3P</button>
           <button type="button" class="mode-btn" data-mode="4">4P</button>
         </div>
       </div>
-      <div id="seat-2" class="player-strip seat-green" data-player="2">
-        <div class="player-meta">
-          <span class="dot"></span>
-          <span class="p-name">हरा (P3)</span>
-          <span class="p-stats" id="stats-2">होम 0/4 • किल 0/3</span>
+      <button type="button" id="hudHelpBtn" class="hud-circle-btn" title="नियम" aria-label="नियम">?</button>
+    </div>
+
+    <!-- Top Bar: P3 (Green / Top-Right in 3D reference) + Dice/Card Tray -->
+    <header class="top-bar top-bar-3d">
+      <div class="corner-dock-row">
+        <div id="seat-1" class="dock-slot dock-yellow" data-player="1">
+          <span class="pin-badge pin-yellow" aria-hidden="true"></span>
+          <div class="dock-card-face">
+            <span class="dock-label">P2</span>
+            <span class="p-stats" id="stats-1">0/4</span>
+          </div>
         </div>
+
+        <div id="seat-2" class="dock-slot dock-green" data-player="2">
+          <div class="dock-card-face">
+            <span class="p-name">हरा (P3)</span>
+            <span class="p-stats" id="stats-2">होम 0/4 • किल 0/3</span>
+          </div>
+          <span class="pin-badge pin-green" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="hand-strip-3d top-hand-strip">
         <div class="hand-row" id="hand-2"></div>
       </div>
     </header>
 
-    <!-- Middle Arena: P2 (Left), Board Canvas, P4 (Right) -->
-    <main class="arena">
-      <aside id="seat-1" class="player-rail seat-yellow" data-player="1">
+    <!-- Middle 3D Arena: P2 (Left Rail), 3D Beveled Board Canvas, P4 (Right Rail) -->
+    <main class="arena arena-3d">
+      <aside class="player-rail rail-3d seat-yellow" aria-label="पीला (P2) पत्ते">
         <div class="rail-header">
           <span class="dot"></span>
-          <span class="p-name">पीला (P2)</span>
-          <span class="p-stats" id="stats-1">0/4</span>
+          <span class="p-name">P2</span>
         </div>
         <div class="hand-col" id="hand-1"></div>
       </aside>
 
-      <section class="board-stage">
-        <canvas id="boardCanvas" width="600" height="600"></canvas>
+      <section class="board-stage board-stage-3d">
+        <div class="board-frame-3d">
+          <canvas id="boardCanvas" width="600" height="600"></canvas>
+          <div class="board-gloss-overlay" aria-hidden="true"></div>
+        </div>
       </section>
 
-      <aside id="seat-3" class="player-rail seat-blue" data-player="3">
+      <aside class="player-rail rail-3d seat-blue" aria-label="नीला (P4) पत्ते">
         <div class="rail-header">
           <span class="dot"></span>
-          <span class="p-name">नीला (P4)</span>
-          <span class="p-stats" id="stats-3">0/4</span>
+          <span class="p-name">P4</span>
         </div>
         <div class="hand-col" id="hand-3"></div>
       </aside>
     </main>
 
-    <!-- Bottom Bar: P1 (Red) + Controls -->
-    <footer class="bottom-bar">
-      <div id="seat-0" class="player-strip seat-red active-turn" data-player="0">
-        <div class="player-meta">
-          <span class="dot"></span>
-          <span class="p-name">लाल (P1)</span>
-          <span class="p-stats" id="stats-0">होम 0/4 • किल 0/3</span>
+    <!-- Bottom Bar: P1 (Red) + Corner Slots + 3D Control Dock -->
+    <footer class="bottom-bar bottom-bar-3d">
+      <div class="corner-dock-row bottom-dock-row">
+        <div id="seat-0" class="dock-slot dock-red active-turn" data-player="0">
+          <span class="pin-badge pin-red" aria-hidden="true"></span>
+          <div class="dock-card-face">
+            <span class="p-name">लाल (P1)</span>
+            <span class="p-stats" id="stats-0">होम 0/4 • किल 0/3</span>
+          </div>
         </div>
+
+        <div id="seat-3" class="dock-slot dock-blue" data-player="3">
+          <div class="dock-card-face">
+            <span class="dock-label">P4</span>
+            <span class="p-stats" id="stats-3">0/4</span>
+          </div>
+          <span class="pin-badge pin-blue" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="hand-strip-3d bottom-hand-strip">
         <div class="hand-row" id="hand-0"></div>
       </div>
 
-      <div class="control-bar">
+      <div class="control-bar control-bar-3d">
         <div id="statusText" class="status-text">राउंड 1/7 • तैयार</div>
         <div class="action-buttons">
-          <button type="button" id="burnBtn" class="btn btn-burn">बर्न कार्ड</button>
-          <button type="button" id="resetBtn" class="btn btn-reset">रीसेट</button>
+          <button type="button" id="burnBtn" class="btn btn-burn btn-3d">बर्न कार्ड</button>
+          <button type="button" id="resetBtn" class="btn btn-reset btn-3d">रीसेट</button>
         </div>
       </div>
     </footer>
 
-    <!-- Card-Shaped Turn Flip Popup -->
+    <!-- 3D Card-Shaped Turn Flip Popup -->
     <div id="turnOverlay" class="turn-overlay hidden" aria-live="polite">
-      <div class="card-popup" id="cardPopup">
+      <div class="card-popup card-popup-3d" id="cardPopup">
         <div class="card-corner top">7</div>
         <div class="card-suit" id="popupSuit">♠</div>
         <div class="card-title" id="popupTitle">अगली बारी: लाल (P1)</div>
         <div class="card-sub" id="popupSub">राउंड 1/7 • बचे पत्ते: 7</div>
-        <button type="button" id="flipBtn" class="btn btn-flip">पत्ते पलटें (Flip)</button>
+        <button type="button" id="flipBtn" class="btn btn-flip btn-3d">पत्ते पलटें (Flip)</button>
         <div class="card-corner bottom">7</div>
+      </div>
+    </div>
+
+    <!-- Quick Rules Modal (triggered by ? button) -->
+    <div id="rulesModal" class="turn-overlay hidden" role="dialog" aria-modal="true" aria-label="नियम">
+      <div class="card-popup rules-popup-3d">
+        <div class="card-title">Ludo Card 7 नियम</div>
+        <ul class="rules-list">
+          <li>1P में AI रोबोट, 2P–4P में पास-एंड-प्ले।</li>
+          <li>6 (डबल चार्ज, अधिकतम 2/बारी) या 7 (ट्रंप) से गोटी खोलें।</li>
+          <li>एक बारी में अधिकतम 3 किल; बोनस चाल पर नॉन-6 पत्ता सुरक्षित।</li>
+          <li>हाथ खाली होने पर सिंक रीलोड।</li>
+        </ul>
+        <button type="button" id="closeRulesBtn" class="btn btn-flip btn-3d">ठीक है</button>
       </div>
     </div>
   </div>
 
   <script src="game.js"></script>
+  <script>
+    (() => {
+      const resetBtn = document.getElementById("resetBtn");
+      const hudBackBtn = document.getElementById("hudBackBtn");
+      const hudHelpBtn = document.getElementById("hudHelpBtn");
+      const rulesModal = document.getElementById("rulesModal");
+      const closeRulesBtn = document.getElementById("closeRulesBtn");
+
+      if (hudBackBtn && resetBtn) {
+        hudBackBtn.addEventListener("click", () => resetBtn.click());
+      }
+      if (hudHelpBtn && rulesModal) {
+        hudHelpBtn.addEventListener("click", () => rulesModal.classList.remove("hidden"));
+      }
+      if (closeRulesBtn && rulesModal) {
+        closeRulesBtn.addEventListener("click", () => rulesModal.classList.add("hidden"));
+      }
+    })();
+  </script>
 </body>
 </html>
 

@@ -2,71 +2,94 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CardLudo Sync-7</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Ludo Card 7</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="app">
-    <div class="player-tray tray-top" id="tray-2">
-      <div class="player-header">
-        <span class="dot green"></span>
-        <span class="p-name">हरा (P3)</span>
-        <span class="p-status" id="status-2"></span>
+  <div id="appShell" class="app-shell">
+    <!-- Top Bar: Mode + Player P3 (Green) -->
+    <header class="top-bar">
+      <div class="brand-row">
+        <span class="brand-badge">7</span>
+        <span class="brand-title">Ludo Card 7</span>
+        <div class="mode-switch" role="group" aria-label="Player Mode">
+          <button type="button" class="mode-btn active" data-mode="1">1P AI</button>
+          <button type="button" class="mode-btn" data-mode="2">2P</button>
+          <button type="button" class="mode-btn" data-mode="3">3P</button>
+          <button type="button" class="mode-btn" data-mode="4">4P</button>
+        </div>
       </div>
-      <div class="cards-row" id="cards-2"></div>
-    </div>
+      <div id="seat-2" class="player-strip seat-green" data-player="2">
+        <div class="player-meta">
+          <span class="dot"></span>
+          <span class="p-name">हरा (P3)</span>
+          <span class="p-stats" id="stats-2">होम 0/4 • किल 0/3</span>
+        </div>
+        <div class="hand-row" id="hand-2"></div>
+      </div>
+    </header>
 
-    <div class="middle-row">
-      <div class="player-tray tray-left" id="tray-1">
-        <div class="player-header">
-          <span class="dot yellow"></span>
+    <!-- Middle Arena: P2 (Left), Board Canvas, P4 (Right) -->
+    <main class="arena">
+      <aside id="seat-1" class="player-rail seat-yellow" data-player="1">
+        <div class="rail-header">
+          <span class="dot"></span>
           <span class="p-name">पीला (P2)</span>
-          <span class="p-status" id="status-1"></span>
+          <span class="p-stats" id="stats-1">0/4</span>
         </div>
-        <div class="cards-row" id="cards-1"></div>
-      </div>
+        <div class="hand-col" id="hand-1"></div>
+      </aside>
 
-      <div class="board-wrap">
+      <section class="board-stage">
         <canvas id="boardCanvas" width="600" height="600"></canvas>
-        <div class="hud-bar">
-          <span id="roundBadge">राउंड 1/7</span>
-          <span id="lastCardBadge">शुरुआत</span>
-          <button id="burnBtn" class="burn-btn" disabled>बर्न कार्ड</button>
-          <button id="resetMatchBtn" class="ghost-btn">रीसेट</button>
-        </div>
-      </div>
+      </section>
 
-      <div class="player-tray tray-right" id="tray-3">
-        <div class="player-header">
-          <span class="dot blue"></span>
+      <aside id="seat-3" class="player-rail seat-blue" data-player="3">
+        <div class="rail-header">
+          <span class="dot"></span>
           <span class="p-name">नीला (P4)</span>
-          <span class="p-status" id="status-3"></span>
+          <span class="p-stats" id="stats-3">0/4</span>
         </div>
-        <div class="cards-row" id="cards-3"></div>
+        <div class="hand-col" id="hand-3"></div>
+      </aside>
+    </main>
+
+    <!-- Bottom Bar: P1 (Red) + Controls -->
+    <footer class="bottom-bar">
+      <div id="seat-0" class="player-strip seat-red active-turn" data-player="0">
+        <div class="player-meta">
+          <span class="dot"></span>
+          <span class="p-name">लाल (P1)</span>
+          <span class="p-stats" id="stats-0">होम 0/4 • किल 0/3</span>
+        </div>
+        <div class="hand-row" id="hand-0"></div>
+      </div>
+
+      <div class="control-bar">
+        <div id="statusText" class="status-text">राउंड 1/7 • तैयार</div>
+        <div class="action-buttons">
+          <button type="button" id="burnBtn" class="btn btn-burn">बर्न कार्ड</button>
+          <button type="button" id="resetBtn" class="btn btn-reset">रीसेट</button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Card-Shaped Turn Flip Popup -->
+    <div id="turnOverlay" class="turn-overlay hidden" aria-live="polite">
+      <div class="card-popup" id="cardPopup">
+        <div class="card-corner top">7</div>
+        <div class="card-suit" id="popupSuit">♠</div>
+        <div class="card-title" id="popupTitle">अगली बारी: लाल (P1)</div>
+        <div class="card-sub" id="popupSub">राउंड 1/7 • बचे पत्ते: 7</div>
+        <button type="button" id="flipBtn" class="btn btn-flip">पत्ते पलटें (Flip)</button>
+        <div class="card-corner bottom">7</div>
       </div>
     </div>
-
-    <div class="player-tray tray-bottom" id="tray-0">
-      <div class="player-header">
-        <span class="dot red"></span>
-        <span class="p-name">लाल (P1)</span>
-        <span class="p-status" id="status-0"></span>
-      </div>
-      <div class="cards-row" id="cards-0"></div>
-    </div>
-
-    <div id="privacyOverlay" class="overlay hidden">
-      <div class="overlay-card">
-        <div id="overlayTitle" class="overlay-title">अगली बारी</div>
-        <div id="overlaySub" class="overlay-sub">फ़ोन घुमाएँ और टैप करें</div>
-        <button id="flipReadyBtn" class="primary-btn">पत्ते पलटें (Flip)</button>
-      </div>
-    </div>
-
-    <div id="syncBanner" class="sync-banner hidden">SYNC RELOAD — चारों के 7 पत्ते वापस!</div>
   </div>
 
   <script src="game.js"></script>
 </body>
 </html>
+

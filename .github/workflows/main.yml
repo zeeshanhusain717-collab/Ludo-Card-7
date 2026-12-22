@@ -8,8 +8,8 @@ on:
       - "index.html"
       - "style.css"
       - "game.js"
-      - ".github/workflows/main.yml"
       - ".github/workflows/build-apk.yml"
+      - ".github/workflows/main.yml"
 
 permissions:
   contents: read
@@ -187,6 +187,20 @@ jobs:
           project_dir = Path("apk_src").resolve()
           temp_cleanup_dirs = []
 
+          def write_sdk_licenses():
+              lic_dir = sdk_root / "licenses"
+              lic_dir.mkdir(parents=True, exist_ok=True)
+              licenses = {
+                  "android-sdk-license": "24333f8a63b6825ea9c5514f83c2829b004d1fee\n",
+                  "android-sdk-preview-license": "84831b9409646a918e30573bab4c9c91346d8abd\n",
+                  "android-googletv-license": "60108f7c0683e5a7b69d70ca6f56b31026578005\n",
+                  "mips-android-sysimage-license": "e9acab5b5fbb560cd737176283c3019dd18f6077\n",
+              }
+              for name, content in licenses.items():
+                  p = lic_dir / name
+                  if not p.exists():
+                      p.write_text(content, encoding="utf-8")
+
           def find_sdkmanager():
               candidates = [
                   sdk_root / "cmdline-tools" / "latest" / "bin" / "sdkmanager",
@@ -206,31 +220,24 @@ jobs:
               lp.write_text(f"sdk.dir={escaped}\n", encoding="utf-8")
 
           def accept_licenses_and_install(packages):
+              write_sdk_licenses()
               mgr = find_sdkmanager()
               if not mgr:
                   return False
-              yes_input = "y\n" * 200
               subprocess.run(
-                  [mgr, f"--sdk_root={sdk_root}", "--licenses"],
-                  input=yes_input,
-                  text=True,
+                  f"yes | '{mgr}' --sdk_root='{sdk_root}' --licenses >/dev/null 2>&1 || true",
+                  shell=True,
                   check=False,
               )
               if packages:
-                  cmd = [mgr, f"--sdk_root={sdk_root}", "--no_https"] + packages
-                  res = subprocess.run(cmd, input=yes_input, text=True, check=False)
-                  if res.returncode != 0:
-                      cmd_https = [mgr, f"--sdk_root={sdk_root}"] + packages
-                      subprocess.run(cmd_https, input=yes_input, text=True, check=False)
+                  pkg_args = " ".join(f"'{p}'" for p in packages)
+                  res = subprocess.run(
+                      f"yes | '{mgr}' --sdk_root='{sdk_root}' {pkg_args}",
+                      shell=True,
+                      check=False,
+                  )
+                  return res.returncode == 0
               return True
-
-          def patch_gradle_offline_or_repos():
-              build_gradle = project_dir / "build.gradle"
-              if build_gradle.exists():
-                  txt = build_gradle.read_text(encoding="utf-8")
-                  if "mavenLocal()" not in txt:
-                      txt = txt.replace("google()", "google()\n              mavenLocal()")
-                      build_gradle.write_text(txt, encoding="utf-8")
 
           def clean_gradle_locks():
               gradle_home = Path.home() / ".gradle"
@@ -249,7 +256,7 @@ jobs:
               env["ANDROID_HOME"] = str(sdk_root)
               env["ANDROID_SDK_ROOT"] = str(sdk_root)
               proc = subprocess.run(
-                  ["gradle", "assembleDebug", "--no-daemon", "--stacktrace"],
+                  ["gradle", "assembleDebug", "--no-daemon"],
                   cwd=str(project_dir),
                   env=env,
                   text=True,
@@ -273,33 +280,33 @@ jobs:
                   print("APK build succeeded.")
                   break
 
-              print(log[-4000:])
+              error_lines = [
+                  line for line in log.splitlines()
+                  if any(k in line for k in ("FAILURE:", "> ", "Caused by:", "license", "Could not", "error:"))
+              ]
+              print("\n".join(error_lines[-40:] or log.splitlines()[-30:]))
               healed = False
 
-              if re.search(r"license.*not accepted|Licenses for package", log, re.I):
-                  print("Healing: accepting Android SDK licenses...")
-                  healed = accept_licenses_and_install([])
+              if re.search(r"license|Licenses for package", log, re.I):
+                  print("Healing: writing and accepting Android SDK licenses...")
+                  healed = accept_licenses_and_install([]) or healed
 
-              missing_platform = re.findall(r"android-(\d+)", log)
-              missing_build_tools = re.findall(r"build-tools[;:](\d+\.\d+\.\d+)", log)
               pkgs = []
-              if "platform-tools" in log.lower():
-                  pkgs.append("platform-tools")
-              for api in set(missing_platform):
-                  pkgs.append(f"platforms;android-{api}")
-              for bt in set(missing_build_tools):
-                  pkgs.append(f"build-tools;{bt}")
-              if re.search(r"Failed to find target|SDK location not found|platforms;android-34", log, re.I):
+              if re.search(r"platform-tools|Failed to find target|SDK location not found|platforms;android-34", log, re.I):
                   ensure_local_properties()
                   pkgs.extend(["platform-tools", "platforms;android-34", "build-tools;34.0.0"])
+              for api in set(re.findall(r"android-(\d+)", log)):
+                  pkgs.append(f"platforms;android-{api}")
+              for bt in set(re.findall(r"build-tools[;:](\d+\.\d+\.\d+)", log)):
+                  pkgs.append(f"build-tools;{bt}")
               if pkgs:
                   print(f"Healing: installing SDK packages {sorted(set(pkgs))}...")
-                  healed = accept_licenses_and_install(sorted(set(pkgs))) or healed
+                  accept_licenses_and_install(sorted(set(pkgs)))
+                  healed = True
 
-              if re.search(r"lock|daemon|Could not resolve|Checksum|corrupted", log, re.I):
-                  print("Healing: cleaning Gradle locks & refreshing repo config...")
+              if re.search(r"lock|daemon|Checksum|corrupted", log, re.I):
+                  print("Healing: cleaning Gradle locks...")
                   clean_gradle_locks()
-                  patch_gradle_offline_or_repos()
                   healed = True
 
               if attempt == max_attempts or not healed:
@@ -325,4 +332,3 @@ jobs:
           name: Ludo-Card-7-debug-apk
           path: apk_src/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-

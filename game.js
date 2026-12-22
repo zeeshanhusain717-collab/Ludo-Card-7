@@ -3,9 +3,12 @@
   const MAX_SIX_IN_TURN = 2;
   const STORAGE_KEY = "ludo_card_7_state_v1";
 
-  const COLORS = ["#e11d48", "#eab308", "#16a34a", "#2563eb"];
-  const NAMES = ["लाल (P1)", "पीला (P2)", "हरा (P3)", "नीला (P4)"];
-  const SUITS = ["♥", "♦", "♣", "♠"];
+  // Reference 3D Ludo palette: Blue (Top-Left), Red (Top-Right), Green (Bottom-Right), Yellow (Bottom-Left)
+  const COLORS = ["#2563eb", "#ef4444", "#16a34a", "#eab308"];
+  const COLOR_DARK = ["#1d4ed8", "#b91c1c", "#15803d", "#ca8a04"];
+  const COLOR_LIGHT = ["#93c5fd", "#fca5a5", "#86efac", "#fde047"];
+  const NAMES = ["नीला (P1)", "लाल (P2)", "हरा (P3)", "पीला (P4)"];
+  const SUITS = ["♠", "♥", "♣", "♦"];
 
   // 52-cell outer classic Ludo track
   const OUTER_TRACK = [
@@ -15,7 +18,7 @@
     [13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]
   ];
 
-  // Own home-stretch columns for each color (tokens stay in their own column to HOME)
+  // Own home-stretch columns matching corner colors
   const HOME_COLUMNS = {
     0: [[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],
     1: [[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],
@@ -60,10 +63,22 @@
         kills: 0,
         homeCount: 0,
         deck: createDeck(),
-        // progress: -1 = yard (open entry on 6), 0..50 = outer steps, 51..56 = own column, 57 = HOME
+        // -1 = yard (open entry on 6 or 7), 0..50 = outer track, 51..56 = own column, 57 = HOME
         tokens: [-1, -1, -1, -1]
       }))
     };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.players) || parsed.players.length !== 4) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
   }
 
   let state = loadState() || createInitialState(1);
@@ -72,15 +87,6 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
-  }
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (_) {
-      return null;
-    }
   }
 
   function syncReloadAll() {
@@ -102,15 +108,15 @@
   function getTokenGridCoord(playerId, progress, tokenIdx) {
     if (progress === -1) {
       const yards = [
-        [[2,2],[2,3.5],[3.5,2],[3.5,3.5]],
-        [[2,11.5],[2,13],[3.5,11.5],[3.5,13]],
-        [[11.5,11.5],[11.5,13],[13,11.5],[13,13]],
-        [[11.5,2],[11.5,3.5],[13,2],[13,3.5]]
+        [[1.9, 1.9], [1.9, 4.1], [4.1, 1.9], [4.1, 4.1]],       // Blue (Top-Left)
+        [[1.9, 10.9], [1.9, 13.1], [4.1, 10.9], [4.1, 13.1]],   // Red (Top-Right)
+        [[10.9, 10.9], [10.9, 13.1], [13.1, 10.9], [13.1, 13.1]], // Green (Bottom-Right)
+        [[10.9, 1.9], [10.9, 4.1], [13.1, 1.9], [13.1, 4.1]]    // Yellow (Bottom-Left)
       ];
       return yards[playerId][tokenIdx];
     }
     if (progress >= 57) {
-      const homes = [[6.3, 8.2], [6.3, 6.6], [8.2, 6.6], [8.2, 8.2]];
+      const homes = [[7.0, 6.1], [6.1, 7.0], [7.0, 7.9], [7.9, 7.0]];
       return homes[playerId];
     }
     if (progress >= 51) {
@@ -168,7 +174,6 @@
       state.sixUsedThisTurn += 1;
       if (state.sixUsedThisTurn >= MAX_SIX_IN_TURN) card.used = true;
     } else if (card.val === 7 || killedAny || nextProg === 57) {
-      // Bonus move keeps non-6 card safe
       state.lastMessage = `${NAMES[playerId]} ने बोनस चाल चली (${card.val})!`;
       state.selectedCardIdx = null;
       saveState();
@@ -206,8 +211,9 @@
     if (player.isAI) return;
     const idx = state.selectedCardIdx ?? player.deck.findIndex((c) => !c.used);
     if (idx === -1) return;
+    const val = player.deck[idx].val;
     player.deck[idx].used = true;
-    state.lastMessage = `${NAMES[player.id]} ने कार्ड ${player.deck[idx].val} बर्न किया`;
+    state.lastMessage = `${NAMES[player.id]} ने कार्ड ${val} बर्न किया`;
     if (allHandsExhausted()) syncReloadAll();
     else advanceTurn();
     saveState();
@@ -228,9 +234,14 @@
         return;
       }
       const cardVal = current.deck[cardIdx].val;
-      const moveIdx = current.tokens.findIndex((prog) => canMoveToken(current, prog, cardVal));
-      if (moveIdx !== -1) {
-        applyMove(current.id, moveIdx, cardIdx);
+      // Prefer killing or advancing tokens already on track
+      const candidates = current.tokens
+        .map((prog, idx) => ({ prog, idx }))
+        .filter((item) => canMoveToken(current, item.prog, cardVal))
+        .sort((a, b) => b.prog - a.prog);
+
+      if (candidates.length > 0) {
+        applyMove(current.id, candidates[0].idx, cardIdx);
       } else {
         current.deck[cardIdx].used = true;
         if (allHandsExhausted()) syncReloadAll();
@@ -239,7 +250,32 @@
         render();
         scheduleAIIfNeeded();
       }
-    }, 550);
+    }, 520);
+  }
+
+  function drawStar(cx, cy, outerR, innerR) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const angle = (Math.PI / 5) * i - Math.PI / 2;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawBevelRect(x, y, w, h, r, topColor, bottomColor) {
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, topColor);
+    grad.addColorStop(1, bottomColor);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
   }
 
   function drawBoard() {
@@ -247,90 +283,190 @@
     const cell = size / 15;
     ctx.clearRect(0, 0, size, size);
 
-    // Grid base
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, size, size);
+    // Outer 3D board body
+    drawBevelRect(0, 0, size, size, 12, "#f8fafc", "#cbd5e1");
 
-    // Colored home columns
-    const tint = ["rgba(225,29,72,0.28)", "rgba(234,179,8,0.28)", "rgba(22,163,74,0.28)", "rgba(37,99,235,0.28)"];
+    // Colored home columns with subtle 3D shading
     Object.entries(HOME_COLUMNS).forEach(([pid, coords]) => {
-      ctx.fillStyle = tint[Number(pid)];
-      coords.forEach(([r, c]) => ctx.fillRect(c * cell, r * cell, cell, cell));
+      const id = Number(pid);
+      coords.forEach(([r, c], idx) => {
+        const x = c * cell;
+        const y = r * cell;
+        drawBevelRect(x, y, cell, cell, 3, COLOR_LIGHT[id], COLORS[id]);
+        ctx.strokeStyle = "rgba(15,23,42,0.22)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, cell, cell);
+        if (idx === 0) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `900 ${Math.round(cell * 0.45)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const arrow = id === 0 ? "→" : id === 1 ? "↓" : id === 2 ? "←" : "↑";
+          ctx.fillText(arrow, x + cell / 2, y + cell / 2);
+        }
+      });
+    });
+
+    // Entry start tiles
+    Object.entries(START_INDEX).forEach(([pid, trackIdx]) => {
+      const id = Number(pid);
+      const [r, c] = OUTER_TRACK[trackIdx];
+      drawBevelRect(c * cell, r * cell, cell, cell, 3, COLORS[id], COLOR_DARK[id]);
     });
 
     // Safe stars
-    ctx.fillStyle = "#fef08a";
     SAFE_INDICES.forEach((idx) => {
       const [r, c] = OUTER_TRACK[idx];
+      const cx = (c + 0.5) * cell;
+      const cy = (r + 0.5) * cell;
+      ctx.fillStyle = "#fef9c3";
       ctx.fillRect(c * cell, r * cell, cell, cell);
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.2;
+      drawStar(cx, cy, cell * 0.34, cell * 0.15);
     });
 
     // Grid lines
-    ctx.strokeStyle = "#cbd5e1";
+    ctx.strokeStyle = "rgba(15,23,42,0.24)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 15; i++) {
       ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, size); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(size, i * cell); ctx.stroke();
     }
 
-    // 4 Corner yards
+    // 4 Corner 3D Yards (Blue TL, Red TR, Green BR, Yellow BL)
     const yards = [
-      [0, 0, COLORS[0]],
-      [0, 9, COLORS[1]],
-      [9, 9, COLORS[2]],
-      [9, 0, COLORS[3]]
+      [0, 0, 0],
+      [0, 9, 1],
+      [9, 9, 2],
+      [9, 0, 3]
     ];
-    yards.forEach(([r, c, color]) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(c * cell, r * cell, cell * 6, cell * 6);
+    yards.forEach(([r, c, id]) => {
+      const x = c * cell;
+      const y = r * cell;
+      const w = cell * 6;
+      drawBevelRect(x, y, w, w, 10, COLOR_LIGHT[id], COLOR_DARK[id]);
+
+      // Inner white rounded court
+      ctx.save();
+      ctx.shadowColor = "rgba(15,23,42,0.28)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.roundRect((c + 1) * cell, (r + 1) * cell, cell * 4, cell * 4, 14);
+      ctx.roundRect(x + cell * 0.85, y + cell * 0.85, w - cell * 1.7, w - cell * 1.7, 14);
       ctx.fill();
+      ctx.restore();
+
+      // 4 glowing socket rings
+      const sockets = [[1.9, 1.9], [1.9, 4.1], [4.1, 1.9], [4.1, 4.1]];
+      sockets.forEach(([sr, sc]) => {
+        const sx = (c + sr) * cell;
+        const sy = (r + sc) * cell;
+        ctx.fillStyle = COLORS[id];
+        ctx.beginPath();
+        ctx.arc(sx, sy, cell * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COLOR_DARK[id];
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      });
     });
 
-    // Center HOME
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, cell * 1.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = `bold ${Math.round(cell * 0.46)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("HOME", size / 2, size / 2);
+    // 3D Center HOME triangles
+    const mid = size / 2;
+    const hMin = cell * 6;
+    const hMax = cell * 9;
+    const tris = [
+      [[hMin, hMin], [hMin, hMax], [mid, mid], COLORS[0]], // Left Blue
+      [[hMin, hMin], [hMax, hMin], [mid, mid], COLORS[1]], // Top Red
+      [[hMax, hMin], [hMax, hMax], [mid, mid], COLORS[2]], // Right Green
+      [[hMin, hMax], [hMax, hMax], [mid, mid], COLORS[3]]  // Bottom Yellow
+    ];
+    tris.forEach(([p1, p2, p3, color]) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(15,23,42,0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
 
-    // Classic pawn-shaped tokens
+    // Group tokens sharing the same cell for clean stacking
+    const groups = new Map();
     state.players.forEach((p) => {
       p.tokens.forEach((prog, tIdx) => {
         const [r, c] = getTokenGridCoord(p.id, prog, tIdx);
-        const cx = (c + 0.5) * cell;
-        const cy = (r + 0.5) * cell;
-        drawPawn(cx, cy, cell * 0.34, COLORS[p.id], state.turn === p.id);
+        const key = `${r.toFixed(1)},${c.toFixed(1)}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ playerId: p.id, tokenIdx: tIdx, r, c });
+      });
+    });
+
+    groups.forEach((items) => {
+      items.forEach((item, i) => {
+        const spread = items.length > 1 ? (i - (items.length - 1) / 2) * cell * 0.22 : 0;
+        const cx = (item.c + 0.5) * cell + spread;
+        const cy = (item.r + 0.5) * cell - (items.length > 1 ? i * 2 : 0);
+        drawGlossy3DPin(
+          cx,
+          cy,
+          cell * 0.44,
+          item.playerId,
+          state.turn === item.playerId,
+          items.length > 1 && i === items.length - 1 ? items.length : 0
+        );
       });
     });
   }
 
-  function drawPawn(cx, cy, radius, color, isActive) {
+  function drawGlossy3DPin(cx, cy, r, playerId, isActive, stackCount) {
     ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.45)";
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 3;
-
-    // Base
-    ctx.fillStyle = color;
+    // Ground shadow
+    ctx.fillStyle = "rgba(15, 23, 42, 0.36)";
     ctx.beginPath();
-    ctx.ellipse(cx, cy + radius * 0.55, radius * 0.9, radius * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + r * 0.72, r * 0.72, r * 0.28, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Head
+    // Metallic rim + teardrop pin silhouette
     ctx.beginPath();
-    ctx.arc(cx, cy - radius * 0.25, radius * 0.58, 0, Math.PI * 2);
+    ctx.arc(cx, cy - r * 0.12, r * 0.68, Math.PI * 0.82, Math.PI * 2.18, false);
+    ctx.lineTo(cx, cy + r * 0.78);
+    ctx.closePath();
+
+    const grad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.45, r * 0.08, cx, cy, r * 0.9);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.28, COLORS[playerId]);
+    grad.addColorStop(1, COLOR_DARK[playerId]);
+    ctx.fillStyle = grad;
     ctx.fill();
 
-    ctx.strokeStyle = isActive ? "#fef08a" : "#ffffff";
-    ctx.lineWidth = isActive ? 2.5 : 1.5;
+    ctx.lineWidth = isActive ? 3 : 2;
+    ctx.strokeStyle = isActive ? "#fef08a" : "#e2e8f0";
     ctx.stroke();
+
+    // Inner bright core
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.18, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (stackCount > 1) {
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.48, cy - r * 0.52, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${Math.round(r * 0.36)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(stackCount), cx + r * 0.48, cy - r * 0.52);
+    }
     ctx.restore();
   }
 
@@ -339,7 +475,7 @@
       const container = document.getElementById(`hand-${p.id}`);
       const statsEl = document.getElementById(`stats-${p.id}`);
       const seatEl = document.getElementById(`seat-${p.id}`);
-      seatEl.classList.toggle("active-turn", state.turn === p.id);
+      if (seatEl) seatEl.classList.toggle("active-turn", state.turn === p.id);
 
       if (statsEl) {
         statsEl.textContent = p.id === 0 || p.id === 2
@@ -347,6 +483,7 @@
           : `${p.homeCount}/4`;
       }
 
+      if (!container) return;
       container.innerHTML = "";
       p.deck.forEach((card, idx) => {
         const btn = document.createElement("button");
@@ -432,6 +569,7 @@
     state = createInitialState(state.humanCount);
     saveState();
     render();
+    scheduleAIIfNeeded();
   });
 
   document.querySelectorAll(".mode-btn").forEach((btn) => {
@@ -447,3 +585,4 @@
   render();
   scheduleAIIfNeeded();
 })();
+

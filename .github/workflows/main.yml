@@ -1,0 +1,186 @@
+name: Build CardLudo Sync-7 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "index.html"
+      - "style.css"
+      - "game.js"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deep-scan-and-build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deep Scan Web Game Files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in index.html style.css game.js; do
+            test -s "$f" || { echo "Missing or empty: $f"; exit 1; }
+          done
+          grep -q 'href="style.css"' index.html
+          grep -q 'src="game.js"' index.html
+          grep -q 'boardCanvas' index.html
+          grep -q 'MAX_KILLS_PER_TURN = 3' game.js
+          grep -q 'MAX_SIX_IN_TURN = 2' game.js
+          grep -q 'syncReloadAll' game.js
+          grep -q 'localStorage' game.js
+          if command -v node >/dev/null 2>&1; then
+            node --check game.js
+          fi
+          echo "Deep scan passed."
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & Build-Tools
+        uses: android-actions/setup-android@v3
+
+      - name: Generate Minimal Hybrid APK Project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p apk_src/app/src/main/assets
+          mkdir -p apk_src/app/src/main/java/com/cardludo/sync7
+          cp index.html style.css game.js apk_src/app/src/main/assets/
+
+          cat <<'EOF' > apk_src/settings.gradle
+          rootProject.name = 'CardLudoSync7'
+          include ':app'
+          EOF
+
+          cat <<'EOF' > apk_src/build.gradle
+          buildscript {
+            ext.kotlin_version = '1.9.24'
+            repositories {
+              google()
+              mavenCentral()
+            }
+            dependencies {
+              classpath 'com.android.tools.build:gradle:8.5.2'
+              classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+            }
+          }
+          allprojects {
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
+
+          cat <<'EOF' > apk_src/app/build.gradle
+          plugins {
+            id 'com.android.application'
+            id 'org.jetbrains.kotlin.android'
+          }
+          android {
+            namespace 'com.cardludo.sync7'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.cardludo.sync7'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0.0'
+            }
+            buildTypes {
+              release {
+                minifyEnabled false
+              }
+              debug {
+                minifyEnabled false
+              }
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+            kotlinOptions {
+              jvmTarget = '17'
+            }
+          }
+          dependencies {
+            implementation 'androidx.appcompat:appcompat:1.7.0'
+            implementation 'androidx.core:core-ktx:1.13.1'
+          }
+          EOF
+
+          cat <<'EOF' > apk_src/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application
+              android:label="CardLudo Sync-7"
+              android:allowBackup="true"
+              android:supportsRtl="true"
+              android:theme="@style/Theme.AppCompat.NoActionBar">
+              <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat <<'EOF' > apk_src/app/src/main/java/com/cardludo/sync7/MainActivity.kt
+          package com.cardludo.sync7
+
+          import android.annotation.SuppressLint
+          import android.os.Bundle
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+            @SuppressLint("SetJavaScriptEnabled")
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val webView = WebView(this)
+              webView.webViewClient = WebViewClient()
+              webView.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+              }
+              setContentView(webView)
+              webView.loadUrl("file:///android_asset/index.html")
+            }
+          }
+          EOF
+
+      - name: Build Debug APK with Gradle
+        uses: gradle/actions/wrapper-validation@v3
+      - name: Assemble APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apk_src
+          gradle assembleDebug --no-daemon
+
+      - name: Upload CardLudo APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CardLudo-Sync7-debug-apk
+          path: apk_src/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+

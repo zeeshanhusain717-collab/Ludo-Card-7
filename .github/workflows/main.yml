@@ -8,6 +8,7 @@ on:
       - "index.html"
       - "style.css"
       - "game.js"
+      - ".github/workflows/main.yml"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -172,8 +173,10 @@ jobs:
           EOF
 
       - name: Auto-Heal Build Loop & Assemble Debug APK
-        shell: python3
+        shell: bash
         run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
           import os
           import re
           import shutil
@@ -304,7 +307,6 @@ jobs:
           else:
               raise RuntimeError("Auto-Heal exhausted retries.")
 
-          # Cleanup temporary heal artifacts before uploading APK
           for d in temp_cleanup_dirs:
               if d.exists():
                   shutil.rmtree(d, ignore_errors=True)
@@ -315,6 +317,7 @@ jobs:
               if cache_dir.exists():
                   shutil.rmtree(cache_dir, ignore_errors=True)
           print("Cleanup complete.")
+          PYEOF
 
       - name: Upload Ludo Card 7 APK Artifact
         uses: actions/upload-artifact@v4

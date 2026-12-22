@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CardLudo Sync-7</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="player-tray tray-top" id="tray-2">
+      <div class="player-header">
+        <span class="dot green"></span>
+        <span class="p-name">हरा (P3)</span>
+        <span class="p-status" id="status-2"></span>
+      </div>
+      <div class="cards-row" id="cards-2"></div>
+    </div>
+
+    <div class="middle-row">
+      <div class="player-tray tray-left" id="tray-1">
+        <div class="player-header">
+          <span class="dot yellow"></span>
+          <span class="p-name">पीला (P2)</span>
+          <span class="p-status" id="status-1"></span>
+        </div>
+        <div class="cards-row" id="cards-1"></div>
+      </div>
+
+      <div class="board-wrap">
+        <canvas id="boardCanvas" width="600" height="600"></canvas>
+        <div class="hud-bar">
+          <span id="roundBadge">राउंड 1/7</span>
+          <span id="lastCardBadge">शुरुआत</span>
+          <button id="burnBtn" class="burn-btn" disabled>बर्न कार्ड</button>
+          <button id="resetMatchBtn" class="ghost-btn">रीसेट</button>
+        </div>
+      </div>
+
+      <div class="player-tray tray-right" id="tray-3">
+        <div class="player-header">
+          <span class="dot blue"></span>
+          <span class="p-name">नीला (P4)</span>
+          <span class="p-status" id="status-3"></span>
+        </div>
+        <div class="cards-row" id="cards-3"></div>
+      </div>
+    </div>
+
+    <div class="player-tray tray-bottom" id="tray-0">
+      <div class="player-header">
+        <span class="dot red"></span>
+        <span class="p-name">लाल (P1)</span>
+        <span class="p-status" id="status-0"></span>
+      </div>
+      <div class="cards-row" id="cards-0"></div>
+    </div>
+
+    <div id="privacyOverlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div id="overlayTitle" class="overlay-title">अगली बारी</div>
+        <div id="overlaySub" class="overlay-sub">फ़ोन घुमाएँ और टैप करें</div>
+        <button id="flipReadyBtn" class="primary-btn">पत्ते पलटें (Flip)</button>
+      </div>
+    </div>
+
+    <div id="syncBanner" class="sync-banner hidden">SYNC RELOAD — चारों के 7 पत्ते वापस!</div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -8,8 +8,9 @@ on:
       - "index.html"
       - "style.css"
       - "game.js"
-      - ".github/workflows/build-apk.yml"
+      - "assets/icon.png"
       - ".github/workflows/main.yml"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
@@ -34,9 +35,12 @@ jobs:
           grep -q 'href="style.css"' index.html
           grep -q 'src="game.js"' index.html
           grep -q 'boardCanvas' index.html
+          grep -q 'lobbyOverlay' index.html
+          grep -q 'exitToLobbyBtn' index.html
           grep -q 'MAX_KILLS_PER_TURN = 3' game.js
           grep -q 'MAX_SIX_IN_TURN = 2' game.js
           grep -q 'syncReloadAll' game.js
+          grep -q 'ludo:start-match' game.js
           grep -q 'localStorage' game.js
           if command -v node >/dev/null 2>&1; then
             node --check game.js
@@ -52,13 +56,74 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate Minimal Hybrid APK Project
+      - name: Generate Minimal Hybrid APK Project & App Icon
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p apk_src/app/src/main/assets
           mkdir -p apk_src/app/src/main/java/com/ludocard7/app
           cp index.html style.css game.js apk_src/app/src/main/assets/
+
+          python3 - <<'ICONEOF'
+          import shutil
+          import struct
+          import zlib
+          from pathlib import Path
+
+          res_root = Path("apk_src/app/src/main/res")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          def write_png(path: Path, size: int, rgba_fn):
+              raw = bytearray()
+              for y in range(size):
+                  raw.append(0)
+                  for x in range(size):
+                      r, g, b, a = rgba_fn(x, y, size)
+                      raw.extend((r & 255, g & 255, b & 255, a & 255))
+              def chunk(tag, data):
+                  crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+              ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+              idat = zlib.compress(bytes(raw), level=6)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+              path.write_bytes(png)
+
+          def ludo_pixel(x, y, s):
+              nx, ny = x / s, y / s
+              if nx < 0.5 and ny < 0.5:
+                  base = (239, 68, 68, 255)
+              elif nx >= 0.5 and ny < 0.5:
+                  base = (37, 99, 235, 255)
+              elif nx >= 0.5 and ny >= 0.5:
+                  base = (22, 163, 74, 255)
+              else:
+                  base = (234, 179, 8, 255)
+              # Center gold emblem with "7" block
+              if 0.28 <= nx <= 0.72 and 0.28 <= ny <= 0.72:
+                  if 0.34 <= nx <= 0.66 and 0.34 <= ny <= 0.66:
+                      return (15, 23, 42, 255)
+                  return (250, 204, 21, 255)
+              return base
+
+          custom_icon = Path("assets/icon.png")
+          for folder, px in sizes.items():
+              out_dir = res_root / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              out_file = out_dir / "ic_launcher.png"
+              if custom_icon.exists() and shutil.which("convert"):
+                  shutil.copyfile(custom_icon, out_file)
+              elif custom_icon.exists():
+                  shutil.copyfile(custom_icon, out_file)
+              else:
+                  write_png(out_file, px, ludo_pixel)
+          print("App icons generated.")
+          ICONEOF
 
           cat <<'EOF' > apk_src/gradle.properties
           org.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8
@@ -134,6 +199,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <application
               android:label="Ludo Card 7"
+              android:icon="@mipmap/ic_launcher"
               android:allowBackup="true"
               android:supportsRtl="true"
               android:theme="@style/Theme.AppCompat.NoActionBar">
